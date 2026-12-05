@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RouteMap } from './RouteMap';
 import { generateStations, getDailySeed } from './stations';
+import type { PlayStats } from './transit';
+
+type Screen = 'title' | 'play' | { result: PlayStats };
 
 export function App() {
-  const [screen, setScreen] = useState<'title' | 'play'>('title');
+  const [screen, setScreen] = useState<Screen>('title');
   const [{ seed, stations }, setMap] = useState(() => {
     const seed = getDailySeed();
     return { seed, stations: generateStations(seed) };
@@ -13,12 +16,27 @@ export function App() {
   const playButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (screen === 'play') {
+    if (screen !== 'title') {
       heading.current?.focus();
     } else if (hasPlayed.current) {
       playButton.current?.focus();
     }
   }, [screen]);
+
+  const finishPlay = useCallback((result: PlayStats) => setScreen({ result }), []);
+
+  function startPractice() {
+    hasPlayed.current = true;
+    const today = getDailySeed();
+    if (today !== seed) {
+      setMap({ seed: today, stations: generateStations(today) });
+    }
+    setScreen('play');
+  }
+
+  function returnToTitle() {
+    setScreen('title');
+  }
 
   return (
     <main className="layout">
@@ -27,32 +45,37 @@ export function App() {
           <div className="copy">
             <h1 id="screen-title">今日の路線図</h1>
             <p>駅をつなぎ、乗客を目的地へ。みんなで同じお題に挑む日替わり路線パズル。</p>
-            <button
-              className="start"
-              type="button"
-              ref={playButton}
-              onClick={() => {
-                hasPlayed.current = true;
-                const today = getDailySeed();
-                if (today !== seed) {
-                  setMap({ seed: today, stations: generateStations(today) });
-                }
-                setScreen('play');
-              }}
-            >
-              プレイ
+            <button className="start" type="button" ref={playButton} onClick={startPractice}>
+              練習プレイ
             </button>
           </div>
-          <RouteMap key={seed + "/title"} stations={stations} seed={seed} />
+          <RouteMap key={seed + '/title'} stations={stations} seed={seed} />
         </section>
-      ) : (
+      ) : screen === 'play' ? (
         <section className="screen" aria-labelledby="screen-title">
           <div className="copy">
             <h1 id="screen-title" ref={heading} tabIndex={-1}>プレイ画面</h1>
             <p>駅から駅へドラッグして路線を引きます（最大3本）。路線を選び、端の駅からドラッグすると延長できます。</p>
-            <button type="button" onClick={() => setScreen('title')}>タイトルへ戻る</button>
+            <button type="button" onClick={returnToTitle}>タイトルへ戻る</button>
           </div>
-          <RouteMap key={seed + "/play"} stations={stations} seed={seed} playable />
+          <RouteMap key={seed + '/play'} stations={stations} seed={seed} onGameOver={finishPlay} />
+        </section>
+      ) : (
+        <section className="copy result" aria-labelledby="screen-title">
+          <h1 id="screen-title" ref={heading} tabIndex={-1}>プレイ結果</h1>
+          <p>駅の混雑が続いたため、ゲームオーバーです。</p>
+          <dl className="result-stats">
+            <div><dt>スコア</dt><dd className="score">{screen.result.score}</dd></div>
+            <div><dt>届けた人数</dt><dd>{screen.result.delivered} 人</dd></div>
+            <div>
+              <dt>経過時間</dt>
+              <dd>{Math.floor(screen.result.elapsedSeconds / 60)} 分 {screen.result.elapsedSeconds % 60} 秒</dd>
+            </div>
+          </dl>
+          <div className="result-actions">
+            <button className="start" type="button" onClick={() => setScreen('play')}>もう一度</button>
+            <button type="button" onClick={returnToTitle}>タイトルへ戻る</button>
+          </div>
         </section>
       )}
     </main>

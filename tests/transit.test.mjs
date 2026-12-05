@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { advanceTransit, commitRoute, createTransit, trainProgress } from '../src/transit.ts';
+import {
+  advanceTransit, commitRoute, CONGESTION_SECONDS, createTransit, getPlayStats, trainProgress,
+  WAITING_CAPACITY,
+} from '../src/transit.ts';
 
 const stations = [
   { id: 1, x: 40, y: 40, symbol: 'circle' },
@@ -47,10 +50,12 @@ test('trains stop at every station, board reachable passengers and unload only a
   assert.equal(train.station, b);
   assert.equal(train.next, null);
   assert.deepEqual(train.passengers, ['triangle']);
+  assert.equal(getPlayStats(simulation).score, 0);
   advanceTransit(simulation, 1.75);
   assert.equal(train.station, c);
   assert.equal(train.next, null);
   assert.deepEqual(train.passengers, []);
+  assert.deepEqual(getPlayStats(simulation), { score: 1, delivered: 1, elapsedSeconds: 3 });
   advanceTransit(simulation, 0.75);
   assert.equal(train.next, b);
   advanceTransit(simulation, 2.75);
@@ -72,4 +77,47 @@ test('passenger spawning is repeatable for a seed and always targets a different
   for (const station of stations) {
     assert.ok(first.queues.get(station.id).every((symbol) => symbol !== station.symbol));
   }
+});
+
+
+test('congestion clears at the limit and a later excess starts a fresh countdown', () => {
+  const simulation = createTransit(stations, '2026-12-06');
+  simulation.untilSpawn = 100;
+  const queue = simulation.queues.get(a.id);
+  queue.splice(0, queue.length, ...Array(WAITING_CAPACITY).fill('square'));
+  advanceTransit(simulation, 1);
+  assert.equal(simulation.overcrowdedSince.size, 0);
+
+  queue.push('square');
+  advanceTransit(simulation, CONGESTION_SECONDS - 1);
+  assert.equal(simulation.overcrowdedSince.get(a.id), 1);
+  assert.equal(simulation.gameOver, false);
+
+  commitRoute(simulation, 0, [a, b]);
+  advanceTransit(simulation, 1);
+  assert.equal(simulation.overcrowdedSince.size, 0);
+  assert.equal(simulation.gameOver, false);
+
+  const secondQueue = simulation.queues.get(c.id);
+  secondQueue.splice(0, secondQueue.length, ...Array(WAITING_CAPACITY + 1).fill('square'));
+  advanceTransit(simulation, CONGESTION_SECONDS - 1);
+  assert.equal(simulation.gameOver, false);
+  assert.equal(simulation.overcrowdedSince.get(c.id), CONGESTION_SECONDS + 1);
+
+  advanceTransit(simulation, 2);
+  assert.equal(simulation.gameOver, true);
+  const result = getPlayStats(simulation);
+  assert.deepEqual(result, { score: 6, delivered: 6, elapsedSeconds: CONGESTION_SECONDS * 2 + 1 });
+  advanceTransit(simulation, 100);
+  assert.deepEqual(getPlayStats(simulation), result);
+});
+
+test('regular spawns exceed capacity and the earliest continuously congested station ends play', () => {
+  const simulation = createTransit([a, b], '2026-12-06');
+  advanceTransit(simulation, 100);
+  assert.equal(simulation.gameOver, true);
+  assert.ok(simulation.overcrowdedSince.size > 0);
+  const firstExcess = Math.min(...simulation.overcrowdedSince.values());
+  assert.equal(simulation.elapsed, firstExcess + CONGESTION_SECONDS);
+  assert.ok([...simulation.queues.values()].some((queue) => queue.length > WAITING_CAPACITY));
 });

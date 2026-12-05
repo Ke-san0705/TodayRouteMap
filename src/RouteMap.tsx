@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { MAP_WIDTH as width, MAP_HEIGHT as height, type Station, type StationSymbol } from './stations';
 import {
-  advanceTransit, commitRoute, createTransit, MAX_ROUTES, startRouteDrag, trainProgress,
-  type Transit,
+  advanceTransit, commitRoute, CONGESTION_SECONDS, createTransit, getPlayStats, MAX_ROUTES,
+  startRouteDrag, trainProgress, WAITING_CAPACITY, type PlayStats, type Transit,
 } from './transit';
 
 type Point = Pick<Station, 'x' | 'y'>;
@@ -116,7 +116,22 @@ function drawMap(
   for (const station of stations) {
     context.fillStyle = color(simulation ? 'text' : 'primary');
     drawSymbol(context, station, station.symbol, 13);
-    simulation?.queues.get(station.id)?.forEach((symbol, index, queue) => {
+    const queue = simulation?.queues.get(station.id);
+    if (queue && simulation?.overcrowdedSince.has(station.id)) {
+      context.strokeStyle = color('warning');
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(station.x, station.y, 21, 0, 2 * Math.PI);
+      context.stroke();
+      context.fillStyle = color('warning');
+      context.fillRect(station.x + 8, station.y - 25, 22, 16);
+      context.fillStyle = color('bg');
+      context.font = 'bold 11px sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('!' + queue.length, station.x + 19, station.y - 17);
+    }
+    queue?.slice(0, WAITING_CAPACITY).forEach((symbol, index, queue) => {
       drawPassenger(context, station.x + (index - (queue.length - 1) / 2) * 10, station.y + 20, symbol, color);
     });
   }
@@ -155,14 +170,17 @@ function drawMap(
   }
 }
 
-export function RouteMap({ stations, seed, playable = false }: {
-  stations: readonly Station[]; seed: string; playable?: boolean;
+export function RouteMap({ stations, seed, onGameOver }: {
+  stations: readonly Station[]; seed: string; onGameOver?: (result: PlayStats) => void;
 }) {
+  const playable = !!onGameOver;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simulationRef = useRef<Transit | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const [routeCount, setRouteCount] = useState(0);
   const [selected, setSelected] = useState(0);
+  const [score, setScore] = useState(0);
+  const [hasWarning, setHasWarning] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -192,10 +210,25 @@ export function RouteMap({ stations, seed, playable = false }: {
 
     let frame = 0;
     let previous: number | undefined;
+    let lastScore = 0;
+    let lastWarning = false;
     const tick = (now: number) => {
       if (!simulation) return;
       advanceTransit(simulation, Math.min((now - (previous ?? now)) / 1000, 0.1));
       previous = now;
+      if (simulation.gameOver) {
+        onGameOver?.(getPlayStats(simulation));
+        return;
+      }
+      if (simulation.delivered !== lastScore) {
+        lastScore = simulation.delivered;
+        setScore(lastScore);
+      }
+      const warning = simulation.overcrowdedSince.size > 0;
+      if (warning !== lastWarning) {
+        lastWarning = warning;
+        setHasWarning(warning);
+      }
       redraw();
       frame = requestAnimationFrame(tick);
     };
@@ -208,7 +241,7 @@ export function RouteMap({ stations, seed, playable = false }: {
       simulationRef.current = null;
       dragRef.current = null;
     };
-  }, [playable, seed, stations]);
+  }, [onGameOver, playable, seed, stations]);
 
   function pointerPosition(event: PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -265,14 +298,20 @@ export function RouteMap({ stations, seed, playable = false }: {
   return (
     <div className="map-panel">
       {playable && (
-        <div className="route-picker" role="group" aria-label="編集する路線">
-          {routeLabels.slice(0, Math.min(routeCount + 1, MAX_ROUTES)).map((label, index) => (
-            <button key={label} type="button" aria-pressed={selected === index}
-              data-route={index + 1} onClick={() => { dragRef.current = null; setSelected(index); }}>
-              {index === routeCount ? '新規 ' : ''}{index + 1}号線（{label}）
-            </button>
-          ))}
-        </div>
+        <>
+          <p>スコア <strong className="score">{score}</strong></p>
+          <p className="congestion" role="status">
+            {hasWarning ? '！ 混雑している駅があります' : `待機が${WAITING_CAPACITY}人を超えた状態が${CONGESTION_SECONDS}秒続くと終了`}
+          </p>
+          <div className="route-picker" role="group" aria-label="編集する路線">
+            {routeLabels.slice(0, Math.min(routeCount + 1, MAX_ROUTES)).map((label, index) => (
+              <button key={label} type="button" aria-pressed={selected === index}
+                data-route={index + 1} onClick={() => { dragRef.current = null; setSelected(index); }}>
+                {index === routeCount ? '新規 ' : ''}{index + 1}号線（{label}）
+              </button>
+            ))}
+          </div>
+        </>
       )}
       <canvas ref={canvasRef} className={playable ? 'route-map route-map-playable' : 'route-map'}
         width={width} height={height} role="img"
