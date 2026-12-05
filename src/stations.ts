@@ -34,7 +34,7 @@ export function getDailySeed(date: Date = new Date()): string {
   return `${year.padStart(4, '0')}-${month}-${day}`;
 }
 
-function seededRandom(seed: string) {
+export function seededRandom(seed: string) {
   // FNV-1a hashes the date string into a 32-bit state. Mulberry32 advances it.
   let state = 2166136261;
   for (const character of seed) {

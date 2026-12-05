@@ -19,10 +19,13 @@ function luminance(hex) {
 
 test('the palette has the documented tokens and exact railway colors', () => {
   assert.deepEqual(Object.keys(colors).sort(), [
-    'accent', 'bg', 'border', 'error', 'info', 'muted', 'primary', 'success', 'surface', 'text', 'warning',
+    'accent', 'bg', 'border', 'error', 'info', 'muted', 'primary', 'route-1', 'route-2', 'route-3', 'success', 'surface', 'text', 'warning',
   ]);
   assert.equal(colors.primary, '80C241');
   assert.equal(colors.accent, 'F15A22');
+  assert.equal(colors['route-1'], '80C241');
+  assert.equal(colors['route-2'], 'F15A22');
+  assert.equal(colors['route-3'], '00B2E5');
   for (const [token, hex] of Object.entries(colors)) {
     const row = design.split('\n').find((line) => line.includes('`--color-' + token + '`'));
     assert.ok(row?.includes('`#' + hex + '`'), token);
@@ -32,6 +35,7 @@ test('the palette has the documented tokens and exact railway colors', () => {
 test('text pairs meet the 4.5:1 contrast target', () => {
   const pairs = [
     ['text', 'bg'], ['muted', 'bg'], ['text', 'surface'], ['bg', 'primary'], ['bg', 'accent'],
+    ['bg', 'route-1'], ['bg', 'route-2'], ['bg', 'route-3'],
   ];
   for (const [foreground, background] of pairs) {
     const [dark, light] = [luminance(colors[foreground]), luminance(colors[background])].sort((a, b) => a - b);

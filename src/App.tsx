@@ -43,16 +43,16 @@ export function App() {
               プレイ
             </button>
           </div>
-          <RouteMap stations={stations} seed={seed} />
+          <RouteMap key={seed + "/title"} stations={stations} seed={seed} />
         </section>
       ) : (
         <section className="screen" aria-labelledby="screen-title">
           <div className="copy">
             <h1 id="screen-title" ref={heading} tabIndex={-1}>プレイ画面</h1>
-            <p>路線を引くゲームは準備中です。</p>
+            <p>駅から駅へドラッグして路線を引きます（最大3本）。路線を選び、端の駅からドラッグすると延長できます。</p>
             <button type="button" onClick={() => setScreen('title')}>タイトルへ戻る</button>
           </div>
-          <RouteMap stations={stations} seed={seed} />
+          <RouteMap key={seed + "/play"} stations={stations} seed={seed} playable />
         </section>
       )}
     </main>
