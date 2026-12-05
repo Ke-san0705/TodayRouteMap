@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { RouteMap } from './RouteMap';
+import { generateStations, getDailySeed } from './stations';
 
 export function App() {
   const [screen, setScreen] = useState<'title' | 'play'>('title');
+  const [{ seed, stations }, setMap] = useState(() => {
+    const seed = getDailySeed();
+    return { seed, stations: generateStations(seed) };
+  });
   const heading = useRef<HTMLHeadingElement>(null);
   const hasPlayed = useRef(false);
   const playButton = useRef<HTMLButtonElement>(null);
@@ -28,13 +33,17 @@ export function App() {
               ref={playButton}
               onClick={() => {
                 hasPlayed.current = true;
+                const today = getDailySeed();
+                if (today !== seed) {
+                  setMap({ seed: today, stations: generateStations(today) });
+                }
                 setScreen('play');
               }}
             >
               プレイ
             </button>
           </div>
-          <RouteMap />
+          <RouteMap stations={stations} seed={seed} />
         </section>
       ) : (
         <section className="screen" aria-labelledby="screen-title">
@@ -43,7 +52,7 @@ export function App() {
             <p>路線を引くゲームは準備中です。</p>
             <button type="button" onClick={() => setScreen('title')}>タイトルへ戻る</button>
           </div>
-          <RouteMap />
+          <RouteMap stations={stations} seed={seed} />
         </section>
       )}
     </main>
