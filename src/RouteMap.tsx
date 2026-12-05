@@ -1,12 +1,34 @@
 import { useEffect, useRef } from 'react';
 
-const width = 480;
-const height = 360;
-type Point = readonly [number, number];
-const mainRoute: readonly Point[] = [[46, 268], [125, 268], [256, 137], [354, 137], [432, 59]];
-const branchRoute: readonly Point[] = [[65, 82], [145, 82], [200, 137], [256, 137], [352, 233], [431, 233]];
+import { MAP_WIDTH as width, MAP_HEIGHT as height, type Station } from './stations';
 
-function drawMap(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
+function drawStation(context: CanvasRenderingContext2D, { x, y, symbol }: Station) {
+  const radius = 13;
+  context.beginPath();
+  switch (symbol) {
+    case 'circle':
+      context.arc(x, y, radius, 0, 2 * Math.PI);
+      break;
+    case 'triangle':
+      context.moveTo(x, y - radius);
+      context.lineTo(x + radius, y + radius);
+      context.lineTo(x - radius, y + radius);
+      break;
+    case 'square':
+      context.rect(x - radius, y - radius, radius * 2, radius * 2);
+      break;
+    case 'diamond':
+      context.moveTo(x, y - radius);
+      context.lineTo(x + radius, y);
+      context.lineTo(x, y + radius);
+      context.lineTo(x - radius, y);
+      break;
+  }
+  context.closePath();
+  context.fill();
+}
+
+function drawMap(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D, stations: readonly Station[]) {
   const bounds = canvas.getBoundingClientRect();
   const density = window.devicePixelRatio;
   canvas.width = Math.max(1, Math.round(bounds.width * density));
@@ -32,40 +54,13 @@ function drawMap(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   context.lineWidth = 1;
   context.stroke();
 
-  context.lineCap = 'round';
-  context.lineJoin = 'round';
-
-  function drawRoute(points: readonly Point[], token: string, dash: number[], stationRadius: number) {
-    context.beginPath();
-    context.moveTo(...points[0]);
-    for (const point of points.slice(1)) {
-      context.lineTo(...point);
-    }
-    context.strokeStyle = color(token);
-    context.lineWidth = 9;
-    context.setLineDash(dash);
-    context.stroke();
-    context.setLineDash([]);
-
-    context.lineWidth = 4;
-    for (const [x, y] of points) {
-      context.beginPath();
-      context.arc(x, y, stationRadius, 0, 2 * Math.PI);
-      context.fill();
-      context.stroke();
-    }
+  context.fillStyle = color('primary');
+  for (const station of stations) {
+    drawStation(context, station);
   }
-
-  drawRoute(branchRoute, 'muted', [7, 12], 7);
-  drawRoute(mainRoute, 'primary', [], 10);
-
-  context.beginPath();
-  context.arc(256, 137, 4, 0, 2 * Math.PI);
-  context.fillStyle = color('text');
-  context.fill();
 }
 
-export function RouteMap() {
+export function RouteMap({ stations, seed }: { stations: readonly Station[]; seed: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -73,16 +68,17 @@ export function RouteMap() {
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
 
-    const observer = new ResizeObserver(() => drawMap(canvas, context));
+    const redraw = () => drawMap(canvas, context, stations);
+    redraw();
+    const observer = new ResizeObserver(redraw);
     observer.observe(canvas);
 
-    const redraw = () => drawMap(canvas, context);
     window.addEventListener('resize', redraw);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', redraw);
     };
-  }, []);
+  }, [stations]);
 
-  return <canvas ref={canvasRef} className="route-map" width={width} height={height} aria-hidden="true" />;
+  return <canvas ref={canvasRef} className="route-map" width={width} height={height} role="img" aria-label={`${seed} の路線図（駅 ${stations.length} 個）`} />;
 }
