@@ -59,7 +59,8 @@ p {
   line-height: 1.75;
 }
 
-button {
+button,
+.share {
   min-inline-size: 9rem;
   min-block-size: 3rem;
   padding: .6rem 1.25rem;
@@ -72,17 +73,27 @@ button {
   cursor: pointer;
 }
 
+.share {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .start {
   border-color: var(--color-primary);
   background: var(--color-primary);
   color: var(--color-bg);
 }
 
-button:hover {
+button:hover,
+.share:hover {
   text-decoration: underline;
 }
 
 button:focus-visible,
+.share:focus-visible,
 h1:focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 4px;
