@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  advanceTransit, commitRoute, CONGESTION_SECONDS, createTransit, getPlayStats, trainProgress,
-  WAITING_CAPACITY,
+  advanceTransit, commitRoute, createTransit, getPlayStats, trainProgress,
 } from '../src/transit.ts';
+
+import { getDailyEvent, NORMAL_RULES } from '../src/dailyEvent.ts';
+
+const { waitingCapacity: WAITING_CAPACITY, congestionSeconds: CONGESTION_SECONDS } = NORMAL_RULES;
 
 const stations = [
   { id: 1, x: 40, y: 40, symbol: 'circle' },
@@ -120,4 +123,63 @@ test('regular spawns exceed capacity and the earliest continuously congested sta
   const firstExcess = Math.min(...simulation.overcrowdedSince.values());
   assert.equal(simulation.elapsed, firstExcess + CONGESTION_SECONDS);
   assert.ok([...simulation.queues.values()].some((queue) => queue.length > WAITING_CAPACITY));
+});
+
+test('増発デー shortens every spawn interval and keeps half points internally', () => {
+  const seed = '2026-12-02';
+  const simulation = createTransit([a, b], seed, getDailyEvent(seed).rules);
+  assert.equal(simulation.untilSpawn, 1.4);
+  advanceTransit(simulation, 1.4);
+  assert.equal([...simulation.queues.values()].flat().length, 2);
+  assert.equal(simulation.untilSpawn, 1.4);
+  advanceTransit(simulation, 1.4);
+  assert.equal([...simulation.queues.values()].flat().length, 3);
+
+  for (const queue of simulation.queues.values()) queue.length = 0;
+  simulation.untilSpawn = 100;
+  const queue = simulation.queues.get(a.id);
+  queue.push('square');
+  commitRoute(simulation, 0, [a, b]);
+  advanceTransit(simulation, 1.75);
+  assert.equal(simulation.score, 1.5);
+  assert.equal(getPlayStats(simulation).score, 1);
+
+  queue.push('square');
+  advanceTransit(simulation, 3.5);
+  assert.equal(simulation.delivered, 2);
+  assert.equal(getPlayStats(simulation).score, 3);
+});
+
+test('遅延デー slows train travel without changing the score per passenger', () => {
+  const seed = '2026-12-01';
+  const { rules } = getDailyEvent(seed);
+  const simulation = createTransit([a, b], seed, rules);
+  for (const queue of simulation.queues.values()) queue.length = 0;
+  simulation.untilSpawn = 100;
+  simulation.queues.get(a.id).push('square');
+  commitRoute(simulation, 0, [a, b]);
+  const [route] = simulation.routes;
+  advanceTransit(simulation, 1.75);
+  assert.equal(trainProgress(route, rules.trainSpeedMultiplier), 0.75);
+  assert.equal(simulation.delivered, 0);
+  advanceTransit(simulation, 0.34);
+  assert.equal(getPlayStats(simulation).score, 1);
+});
+
+test('遅延デー permits seven waiting passengers and ends after 15 seconds above the limit', () => {
+  const seed = '2026-12-01';
+  const simulation = createTransit([a, b], seed, getDailyEvent(seed).rules);
+  for (const queue of simulation.queues.values()) queue.length = 0;
+  simulation.untilSpawn = 100;
+  const queue = simulation.queues.get(a.id);
+  queue.push(...Array(7).fill('square'));
+  advanceTransit(simulation, 15);
+  assert.equal(simulation.overcrowdedSince.size, 0);
+  assert.equal(simulation.gameOver, false);
+  queue.push('square');
+  advanceTransit(simulation, 14);
+  assert.equal(simulation.overcrowdedSince.has(a.id), true);
+  assert.equal(simulation.gameOver, false);
+  advanceTransit(simulation, 1);
+  assert.equal(simulation.gameOver, true);
 });
