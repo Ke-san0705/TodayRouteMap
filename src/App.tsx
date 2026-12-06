@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDailyEvent } from './dailyEvent';
 import { RouteMap } from './RouteMap';
+import { buildShareIntent } from './share';
 import { generateStations, getDailySeed } from './stations';
 import type { PlayStats } from './transit';
 
@@ -98,6 +99,8 @@ export function App() {
           </dl>
           <div className="result-actions">
             <button className="start" type="button" onClick={startPractice}>もう一度</button>
+            <a className="share" href={buildShareIntent(seed, event.name, screen.result)}
+              target="_blank" rel="noopener noreferrer">Xで共有</a>
             <button type="button" onClick={returnToTitle}>タイトルへ戻る</button>
           </div>
         </section>
