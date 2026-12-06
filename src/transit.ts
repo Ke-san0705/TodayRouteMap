@@ -1,11 +1,10 @@
+import { NORMAL_RULES, type TransitRules } from './dailyEvent.ts';
 import { seededRandom, type Station, type StationSymbol } from './stations.ts';
 
 export const MAX_ROUTES = 3;
 const STOP_SECONDS = 0.75;
 const SPEED = 85;
 const TRAIN_CAPACITY = 6;
-export const WAITING_CAPACITY = 5;
-export const CONGESTION_SECONDS = 10;
 const SPAWN_SECONDS = 2;
 
 export interface Route {
@@ -19,15 +18,19 @@ export interface Route {
   };
 }
 
-export function createTransit(stations: readonly Station[], seed: string) {
+export function createTransit(stations: readonly Station[], seed: string, rules: TransitRules = NORMAL_RULES) {
+  const spawnInterval = SPAWN_SECONDS * rules.spawnIntervalMultiplier;
   const simulation = {
     routes: [] as Route[],
     queues: new Map(stations.map(({ id }) => [id, [] as StationSymbol[]])),
     stations,
     symbols: [...new Set(stations.map(({ symbol }) => symbol))],
     randomInt: seededRandom(seed + '/passengers'),
-    untilSpawn: SPAWN_SECONDS,
+    rules,
+    spawnInterval,
+    untilSpawn: spawnInterval,
     delivered: 0,
+    score: 0,
     elapsed: 0,
     overcrowdedSince: new Map<number, number>(),
     gameOver: false,
@@ -91,12 +94,12 @@ function boardPassengers(simulation: Transit, route: Route) {
   }
 }
 
-function travelSeconds(from: Station, to: Station) {
-  return Math.hypot(to.x - from.x, to.y - from.y) / SPEED;
+function travelSeconds(from: Station, to: Station, speedMultiplier: number) {
+  return Math.hypot(to.x - from.x, to.y - from.y) / (SPEED * speedMultiplier);
 }
 
-function timeToTrainEvent({ train }: Route) {
-  const duration = train.next ? travelSeconds(train.station, train.next) : STOP_SECONDS;
+function timeToTrainEvent({ train }: Route, speedMultiplier: number) {
+  const duration = train.next ? travelSeconds(train.station, train.next, speedMultiplier) : STOP_SECONDS;
   return duration - train.elapsed;
 }
 
@@ -108,7 +111,9 @@ function finishTrainEvent(simulation: Transit, { stops, train }: Route) {
     train.next = null;
     const aboard = train.passengers.length;
     train.passengers = train.passengers.filter((symbol) => symbol !== arrival.symbol);
-    simulation.delivered += aboard - train.passengers.length;
+    const delivered = aboard - train.passengers.length;
+    simulation.delivered += delivered;
+    simulation.score += delivered * simulation.rules.scoreMultiplier;
   } else {
     const index = stops.indexOf(train.station);
     if (index === 0) train.direction = 1;
@@ -119,6 +124,7 @@ function finishTrainEvent(simulation: Transit, { stops, train }: Route) {
 
 export function advanceTransit(simulation: Transit, seconds: number) {
   if (simulation.gameOver) return;
+  const { waitingCapacity, congestionSeconds, trainSpeedMultiplier } = simulation.rules;
 
   // Step between queue-changing events so congestion is measured even across long updates.
   for (;;) {
@@ -127,17 +133,17 @@ export function advanceTransit(simulation: Transit, seconds: number) {
     }
     let untilGameOver = Infinity;
     for (const [id, queue] of simulation.queues) {
-      if (queue.length <= WAITING_CAPACITY) {
+      if (queue.length <= waitingCapacity) {
         simulation.overcrowdedSince.delete(id);
       } else {
         const since = simulation.overcrowdedSince.get(id) ?? simulation.elapsed;
         simulation.overcrowdedSince.set(id, since);
-        untilGameOver = Math.min(untilGameOver, since + CONGESTION_SECONDS - simulation.elapsed);
+        untilGameOver = Math.min(untilGameOver, since + congestionSeconds - simulation.elapsed);
       }
     }
 
     if (seconds <= 0) return;
-    const trainEvents = simulation.routes.map(timeToTrainEvent);
+    const trainEvents = simulation.routes.map((route) => timeToTrainEvent(route, trainSpeedMultiplier));
     const interval = Math.min(seconds, simulation.untilSpawn, untilGameOver, ...trainEvents);
     simulation.elapsed += interval;
     if (interval === untilGameOver) {
@@ -152,7 +158,7 @@ export function advanceTransit(simulation: Transit, seconds: number) {
     simulation.untilSpawn -= interval;
     if (simulation.untilSpawn === 0) {
       spawnPassenger(simulation);
-      simulation.untilSpawn = SPAWN_SECONDS;
+      simulation.untilSpawn = simulation.spawnInterval;
     }
     seconds -= interval;
   }
@@ -164,11 +170,11 @@ export interface PlayStats {
   elapsedSeconds: number;
 }
 
-export function getPlayStats({ delivered, elapsed }: Transit): PlayStats {
-  return { score: delivered, delivered, elapsedSeconds: Math.floor(elapsed) };
+export function getPlayStats({ score, delivered, elapsed }: Transit): PlayStats {
+  return { score: Math.floor(score), delivered, elapsedSeconds: Math.floor(elapsed) };
 }
 
-export function trainProgress({ train }: Route) {
+export function trainProgress({ train }: Route, speedMultiplier = NORMAL_RULES.trainSpeedMultiplier) {
   if (!train.next) return 0;
-  return train.elapsed / travelSeconds(train.station, train.next);
+  return train.elapsed / travelSeconds(train.station, train.next, speedMultiplier);
 }

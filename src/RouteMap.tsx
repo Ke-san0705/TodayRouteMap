@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { NORMAL_RULES, type TransitRules } from './dailyEvent';
 import { MAP_WIDTH as width, MAP_HEIGHT as height, type Station, type StationSymbol } from './stations';
 import {
-  advanceTransit, commitRoute, CONGESTION_SECONDS, createTransit, getPlayStats, MAX_ROUTES,
-  startRouteDrag, trainProgress, WAITING_CAPACITY, type PlayStats, type Transit,
+  advanceTransit, commitRoute, createTransit, getPlayStats, MAX_ROUTES,
+  startRouteDrag, trainProgress, type PlayStats, type Transit,
 } from './transit';
 
 type Point = Pick<Station, 'x' | 'y'>;
@@ -91,6 +92,7 @@ function drawMap(
   context.stroke();
 
   const routes = simulation?.routes ?? [];
+  const rules = simulation?.rules ?? NORMAL_RULES;
   const segments = new Map<string, { from: Station; to: Station; index: number }[]>();
   for (const [index, { stops }] of routes.entries()) {
     for (let i = 1; i < stops.length; i++) {
@@ -131,14 +133,14 @@ function drawMap(
       context.textBaseline = 'middle';
       context.fillText('!' + queue.length, station.x + 19, station.y - 17);
     }
-    queue?.slice(0, WAITING_CAPACITY).forEach((symbol, index, queue) => {
+    queue?.slice(0, rules.waitingCapacity).forEach((symbol, index, queue) => {
       drawPassenger(context, station.x + (index - (queue.length - 1) / 2) * 10, station.y + 20, symbol, color);
     });
   }
 
   for (const [index, route] of routes.entries()) {
     const { station, next, passengers } = route.train;
-    const progress = trainProgress(route);
+    const progress = trainProgress(route, rules.trainSpeedMultiplier);
     let x = station.x;
     let y = station.y - 16;
     if (next) {
@@ -170,8 +172,12 @@ function drawMap(
   }
 }
 
-export function RouteMap({ stations, seed, onGameOver }: {
-  stations: readonly Station[]; seed: string; onGameOver?: (result: PlayStats) => void;
+export function RouteMap({ stations, seed, rules = NORMAL_RULES, eventName, onGameOver }: {
+  stations: readonly Station[];
+  seed: string;
+  rules?: TransitRules;
+  eventName?: string;
+  onGameOver?: (result: PlayStats) => void;
 }) {
   const playable = !!onGameOver;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -187,7 +193,7 @@ export function RouteMap({ stations, seed, onGameOver }: {
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
 
-    const simulation = playable ? createTransit(stations, seed) : null;
+    const simulation = playable ? createTransit(stations, seed, rules) : null;
     simulationRef.current = simulation;
     const styles = getComputedStyle(canvas);
     const palette = new Map<string, string>();
@@ -216,12 +222,13 @@ export function RouteMap({ stations, seed, onGameOver }: {
       if (!simulation) return;
       advanceTransit(simulation, Math.min((now - (previous ?? now)) / 1000, 0.1));
       previous = now;
+      const stats = getPlayStats(simulation);
       if (simulation.gameOver) {
-        onGameOver?.(getPlayStats(simulation));
+        onGameOver?.(stats);
         return;
       }
-      if (simulation.delivered !== lastScore) {
-        lastScore = simulation.delivered;
+      if (stats.score !== lastScore) {
+        lastScore = stats.score;
         setScore(lastScore);
       }
       const warning = simulation.overcrowdedSince.size > 0;
@@ -241,7 +248,7 @@ export function RouteMap({ stations, seed, onGameOver }: {
       simulationRef.current = null;
       dragRef.current = null;
     };
-  }, [onGameOver, playable, seed, stations]);
+  }, [onGameOver, playable, rules, seed, stations]);
 
   function pointerPosition(event: PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -299,9 +306,9 @@ export function RouteMap({ stations, seed, onGameOver }: {
     <div className="map-panel">
       {playable && (
         <>
-          <p>スコア <strong className="score">{score}</strong></p>
+          <p>スコア <strong className="score">{score}</strong>　{eventName}</p>
           <p className="congestion" role="status">
-            {hasWarning ? '！ 混雑している駅があります' : `待機が${WAITING_CAPACITY}人を超えた状態が${CONGESTION_SECONDS}秒続くと終了`}
+            {hasWarning ? '！ 混雑している駅があります' : `待機が${rules.waitingCapacity}人を超えた状態が${rules.congestionSeconds}秒続くと終了`}
           </p>
           <div className="route-picker" role="group" aria-label="編集する路線">
             {routeLabels.slice(0, Math.min(routeCount + 1, MAX_ROUTES)).map((label, index) => (
