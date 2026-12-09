@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DailyRanking } from './DailyRanking';
 import { getDailyEvent } from './dailyEvent';
 import { consumeOfficialPlay, isOfficialAvailable } from './officialPlay';
 import { ResultRegistration } from './ScoreRegistration';
@@ -97,6 +98,7 @@ export function App() {
             </div>
           </div>
           <RouteMap key={seed + '/title'} stations={stations} seed={seed} />
+          <DailyRanking day={seed} />
         </section>
       ) : screen.kind === 'play' ? (
         <section className="screen" aria-labelledby="screen-title">
