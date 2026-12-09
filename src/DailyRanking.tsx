@@ -21,7 +21,7 @@ export function DailyRanking({ day, myStatus }: RankingProps) {
 
 function RankingRequest({ day, myStatus }: RankingProps) {
   const [ranking, setRanking] = useState<
-    { status: 'loading' | 'error' } | { status: 'ready'; entries: Ranking }
+    { status: 'loading' } | { status: 'error' } | { status: 'ready'; entries: Ranking }
   >({ status: 'loading' });
 
   useEffect(() => {
@@ -37,13 +37,15 @@ function RankingRequest({ day, myStatus }: RankingProps) {
     return () => { active = false; };
   }, [day]);
 
-  if (ranking.status === 'error' || myStatus.kind === 'error') {
+  if (ranking.status === 'error') {
     return <RankingPanel state={{ status: 'error' }} />;
   }
-  if (ranking.status !== 'ready' || myStatus.kind !== 'ready') {
+  if (ranking.status === 'loading') {
     return <RankingPanel state={{ status: 'loading' }} />;
   }
-  const registration = day === getDailySeed() ? myStatus.value?.registration ?? null : null;
+  const registration = myStatus.kind === 'ready' && day === getDailySeed()
+    ? myStatus.value?.registration ?? null
+    : null;
   return <RankingPanel state={{ status: 'ready', entries: ranking.entries, registration }} />;
 }
 
