@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { DailyRanking } from './DailyRanking';
 import { getDailySeed } from './stations';
 import { getNickname, normalizeNickname, submitScore } from './supabase';
 import type { SubmitResult } from './supabase';
@@ -51,10 +52,15 @@ function ScoreRegistration({ day, stats }: { day: string; stats: PlayStats }) {
   }
 
   if (result) {
-    return <p role="status">
-      {result.status === 'already_registered' && '登録済みです。'}
-      今日 {result.rank} 位
-    </p>;
+    return (
+      <>
+        <p role="status">
+          {result.status === 'already_registered' && '登録済みです。'}
+          今日 {result.rank} 位
+        </p>
+        <DailyRanking day={day} />
+      </>
+    );
   }
 
   return (
