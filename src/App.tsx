@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DailyRanking } from './DailyRanking';
+import { Streak, useDailyStatus } from './DailyStatus';
 import { getDailyEvent } from './dailyEvent';
 import { consumeOfficialPlay, isOfficialAvailable } from './officialPlay';
 import { ResultRegistration } from './ScoreRegistration';
@@ -79,27 +80,8 @@ export function App() {
   return (
     <main className="layout">
       {screen.kind === 'title' ? (
-        <section className="screen" aria-labelledby="screen-title">
-          <div className="copy">
-            <h1 id="screen-title">今日の路線図</h1>
-            <p>駅をつなぎ、乗客を目的地へ。みんなで同じお題に挑む日替わり路線パズル。</p>
-            <div>
-              <p><strong>今日のイベント：{event.name}</strong></p>
-              <p>{event.description}</p>
-            </div>
-            <div className="result-actions">
-              <button className="official-start" type="button" disabled={!officialAvailable}
-                onClick={() => startPlay('official')}>
-                {officialAvailable ? '本番プレイ' : '本番は今日は終わり'}
-              </button>
-              <button className="start" type="button" ref={playButton} onClick={() => startPlay('practice')}>
-                練習プレイ
-              </button>
-            </div>
-          </div>
-          <RouteMap key={seed + '/title'} stations={stations} seed={seed} />
-          <DailyRanking day={seed} />
-        </section>
+        <TitleScreen key={seed} seed={seed} stations={stations} event={event}
+          officialAvailable={officialAvailable} playButton={playButton} startPlay={startPlay} />
       ) : screen.kind === 'play' ? (
         <section className="screen" aria-labelledby="screen-title">
           <div className="copy">
@@ -134,5 +116,41 @@ export function App() {
         </section>
       )}
     </main>
+  );
+}
+
+function TitleScreen({ seed, stations, event, officialAvailable, playButton, startPlay }: {
+  seed: string;
+  stations: ReturnType<typeof generateStations>;
+  event: ReturnType<typeof getDailyEvent>;
+  officialAvailable: boolean;
+  playButton: React.Ref<HTMLButtonElement>;
+  startPlay: (mode: PlayMode) => void;
+}) {
+  const status = useDailyStatus(seed);
+
+  return (
+    <section className="screen" aria-labelledby="screen-title">
+      <div className="copy">
+        <h1 id="screen-title">今日の路線図</h1>
+        <p>駅をつなぎ、乗客を目的地へ。みんなで同じお題に挑む日替わり路線パズル。</p>
+        <div>
+          <p><strong>今日のイベント：{event.name}</strong></p>
+          <p>{event.description}</p>
+        </div>
+        <div className="result-actions">
+          <button className="official-start" type="button" disabled={!officialAvailable}
+            onClick={() => startPlay('official')}>
+            {officialAvailable ? '本番プレイ' : '本番は今日は終わり'}
+          </button>
+          <button className="start" type="button" ref={playButton} onClick={() => startPlay('practice')}>
+            練習プレイ
+          </button>
+        </div>
+        <Streak status={status} />
+      </div>
+      <RouteMap key={seed + '/title'} stations={stations} seed={seed} />
+      <DailyRanking day={seed} myStatus={status} />
+    </section>
   );
 }

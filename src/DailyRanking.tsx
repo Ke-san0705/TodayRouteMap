@@ -1,42 +1,50 @@
 import { useEffect, useId, useState } from 'react';
+import type { DailyStatus } from './DailyStatus';
 import { getDailySeed } from './stations';
-import { getMyStatus, getRanking } from './supabase';
+import { getRanking } from './supabase';
+import type { MyStatus } from './supabase';
 
 type Ranking = Awaited<ReturnType<typeof getRanking>>;
-type Registration = Awaited<ReturnType<typeof getMyStatus>>['registration'];
+type Registration = MyStatus['registration'];
 
 type RankingState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; entries: Ranking; registration: Registration };
 
-export function DailyRanking({ day }: { day: string }) {
+type RankingProps = { day: string; myStatus: DailyStatus };
+
+export function DailyRanking({ day, myStatus }: RankingProps) {
   // Reset the panel and invalidate the old request when the daily seed changes.
-  return <RankingRequest key={day} day={day} />;
+  return <RankingRequest key={day} day={day} myStatus={myStatus} />;
 }
 
-function RankingRequest({ day }: { day: string }) {
-  const [state, setState] = useState<RankingState>({ status: 'loading' });
+function RankingRequest({ day, myStatus }: RankingProps) {
+  const [ranking, setRanking] = useState<
+    { status: 'loading' | 'error' } | { status: 'ready'; entries: Ranking }
+  >({ status: 'loading' });
 
   useEffect(() => {
     let active = true;
-    const isToday = day === getDailySeed();
-    Promise.all([getRanking(day), isToday ? getMyStatus() : null]).then(
-      ([entries, myStatus]) => {
-        if (active) {
-          // This RPC always returns today's status, even if midnight passed during the request.
-          const registration = day === getDailySeed() ? myStatus?.registration ?? null : null;
-          setState({ status: 'ready', entries, registration });
-        }
+    getRanking(day).then(
+      (entries) => {
+        if (active) setRanking({ status: 'ready', entries });
       },
       () => {
-        if (active) setState({ status: 'error' });
+        if (active) setRanking({ status: 'error' });
       },
     );
     return () => { active = false; };
   }, [day]);
 
-  return <RankingPanel state={state} />;
+  if (ranking.status === 'error' || myStatus.kind === 'error') {
+    return <RankingPanel state={{ status: 'error' }} />;
+  }
+  if (ranking.status !== 'ready' || myStatus.kind !== 'ready') {
+    return <RankingPanel state={{ status: 'loading' }} />;
+  }
+  const registration = day === getDailySeed() ? myStatus.value?.registration ?? null : null;
+  return <RankingPanel state={{ status: 'ready', entries: ranking.entries, registration }} />;
 }
 
 const RANKING_LIMIT = 10;
