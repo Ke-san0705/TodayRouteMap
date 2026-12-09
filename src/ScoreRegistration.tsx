@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DailyRanking } from './DailyRanking';
+import { Streak, useDailyStatus } from './DailyStatus';
+import type { DailyStatus } from './DailyStatus';
 import { getDailySeed } from './stations';
 import { getNickname, normalizeNickname, submitScore } from './supabase';
 import type { SubmitResult } from './supabase';
@@ -21,6 +23,7 @@ function ScoreRegistration({ day, stats }: { day: string; stats: PlayStats }) {
   const [nickname, setNickname] = useState(getNickname);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<SubmitResult | null>(null);
+  const status = useDailyStatus(result ? day : null);
   const [error, setError] = useState('');
   const submitting = useRef(false);
 
@@ -51,17 +54,7 @@ function ScoreRegistration({ day, stats }: { day: string; stats: PlayStats }) {
     }
   }
 
-  if (result) {
-    return (
-      <>
-        <p role="status">
-          {result.status === 'already_registered' && '登録済みです。'}
-          今日 {result.rank} 位
-        </p>
-        <DailyRanking day={day} />
-      </>
-    );
-  }
+  if (result) return <RegisteredResult day={day} result={result} status={status} />;
 
   return (
     <form className="score-registration" onSubmit={register}>
@@ -71,5 +64,22 @@ function ScoreRegistration({ day, stats }: { day: string; stats: PlayStats }) {
       <button type="submit" disabled={pending}>{pending ? '登録中…' : 'スコアを登録'}</button>
       {error && <p role="alert">{error}</p>}
     </form>
+  );
+}
+
+export function RegisteredResult({ day, result, status }: {
+  day: string;
+  result: SubmitResult;
+  status: DailyStatus;
+}) {
+  return (
+    <>
+      <p role="status">
+        {result.status === 'already_registered' && '登録済みです。'}
+        今日 {result.rank} 位
+      </p>
+      <Streak status={status} />
+      <DailyRanking day={day} myStatus={status} />
+    </>
   );
 }

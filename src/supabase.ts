@@ -18,7 +18,7 @@ export type SubmitResult = {
   entry: RankingEntry & { id: number; day: string; elapsed_seconds: number };
 };
 
-type MyStatus = {
+export type MyStatus = {
   registration: { score: number; delivered: number; rank: number } | null;
   total: number;
   streak: number;
